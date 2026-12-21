@@ -1,7 +1,6 @@
 import 'package:get/get.dart';
 import '../../domain/entities/item.dart';
 import '../../domain/entities/cart_item.dart';
-import '../../domain/failures/failures.dart';
 import '../../domain/usecases/usecases.dart';
 import '../../utils/error_feedback.dart';
 
@@ -125,11 +124,6 @@ class OrderController extends GetxController {
       }
       return 'order_error'.tr;
     } catch (e) {
-      if (e is RepositoryException) {
-        return ErrorFeedback.isNetwork(e)
-            ? 'connection_error'.tr
-            : e.message;
-      }
       return ErrorFeedback.message(e, fallbackKey: 'order_error');
     } finally {
       isSubmitting.value = false;

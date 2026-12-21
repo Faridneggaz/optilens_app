@@ -481,6 +481,10 @@ const Map<String, String> arDZ = {
   'erp_task_voice_too_large': 'حجم الملاحظة الصوتية كبير جدًا. سجّل رسالة أقصر.',
   'erp_task_voice_batch_limit': 'يتجاوز حجم الملاحظة الصوتية والصور الحد الإجمالي المسموح به.',
   'erp_task_photo_unavailable': 'تعذر عرض هذه الصورة.',
+  'error_session_expired': 'انتهت صلاحية جلستك. يرجى تسجيل الدخول مجددًا.',
+  'issues_access_denied': 'لا تسمح صلاحياتك في ERPNext بهذا الوصول إلى التذاكر.',
+  'issues_load_failed': 'تعذّر تحميل التذاكر. حاول مرة أخرى.',
+  'issues_empty': 'لا توجد تذاكر لعرضها',
   'erp_task_retry': 'إعادة المحاولة',
 
   // Activity reports

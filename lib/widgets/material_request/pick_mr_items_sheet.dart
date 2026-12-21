@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../utils/error_feedback.dart';
 
 /// Modern item picker: search, type qty, see selected basket.
 class PickMrItemsSheet extends StatefulWidget {
@@ -35,6 +36,7 @@ class _PickMrItemsSheetState extends State<PickMrItemsSheet> {
 
   List<Map<String, String>> _results = [];
   bool _searching = false;
+  String? _error;
   Map<String, String>? _pending;
   Timer? _debounce;
   int _seq = 0;
@@ -59,23 +61,30 @@ class _PickMrItemsSheetState extends State<PickMrItemsSheet> {
 
   void _onSearchChanged(String raw) {
     _debounce?.cancel();
-    final q = raw.trim();
-    if (q.isEmpty) {
-      setState(() {
-        _results = [];
-        _searching = false;
-      });
-      return;
-    }
-    setState(() => _searching = true);
     final seq = ++_seq;
+    final q = raw.trim();
+    setState(() {
+      _error = null;
+      _results = [];
+      _searching = q.isNotEmpty;
+    });
+    if (q.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 250), () async {
-      final rows = await widget.searchItems(q);
-      if (!mounted || seq != _seq) return;
-      setState(() {
-        _results = rows;
-        _searching = false;
-      });
+      if (!mounted) return;
+      try {
+        final rows = await widget.searchItems(q);
+        if (!mounted || seq != _seq) return;
+        setState(() => _results = rows);
+      } catch (error) {
+        if (!mounted || seq != _seq) return;
+        setState(() {
+          _error = ErrorFeedback.message(error, fallbackKey: 'load_error');
+        });
+      } finally {
+        if (mounted && seq == _seq) {
+          setState(() => _searching = false);
+        }
+      }
     });
   }
 
@@ -504,6 +513,14 @@ class _PickMrItemsSheetState extends State<PickMrItemsSheet> {
   }
 
   Widget _buildResults() {
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(_error!, textAlign: TextAlign.center),
+        ),
+      );
+    }
     if (_searching && _results.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }

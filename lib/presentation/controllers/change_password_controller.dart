@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../domain/usecases/usecases.dart';
 import 'session_controller.dart';
 import '../../core/theme/app_colors.dart';
+import '../../utils/error_feedback.dart';
 
 class ChangePasswordController extends GetxController {
   ChangePasswordController({AuthUseCases? auth})
@@ -75,7 +76,7 @@ class ChangePasswordController extends GetxController {
         }
       }
     } catch (e) {
-      errorMessage.value = e.toString();
+      errorMessage.value = ErrorFeedback.message(e, fallbackKey: 'error_occurred');
     } finally {
       isLoading.value = false;
     }

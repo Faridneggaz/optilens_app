@@ -4,6 +4,7 @@ import '../../core/network/api_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/mappers/attachment_photo_mapper.dart';
 import '../../domain/entities/attachment_photo.dart';
+import '../../domain/failures/failures.dart';
 import '../../utils/error_feedback.dart';
 import '../../widgets/attachment_photo_field.dart';
 import '../../widgets/attachment_photo_gallery.dart';
@@ -41,19 +42,46 @@ class _IssuesPageState extends State<IssuesPage> {
 
   Map<String, dynamic> unwrap(Map<String, dynamic> v) =>
       Map<String, dynamic>.from(api.unwrap(v) as Map);
-  void load() {
-    final nextRequest = api.getMobile(
+  Future<Map<String, dynamic>> _fetchIssues() async => unwrap(
+    await api.getMobile(
       'get_issues',
       attachToken: false,
       query: {'token': token, 'search_text': search.text, 'status': status},
-    );
-    if (!mounted) {
-      request = nextRequest;
-      return;
-    }
+    ),
+  );
+
+  Future<void> load() async {
+    if (!mounted) return;
+    final nextRequest = _fetchIssues();
     setState(() {
       request = nextRequest;
     });
+    try {
+      await nextRequest;
+    } catch (_) {
+      // FutureBuilder renders the failure and keeps retry available.
+    }
+  }
+
+  String _errorMessage(Object error) {
+    if (error is RepositoryException &&
+        error.message.trim().toLowerCase() == 'access denied') {
+      return 'issues_access_denied'.tr;
+    }
+    return ErrorFeedback.message(error, fallbackKey: 'issues_load_failed');
+  }
+
+  void _showError(Object error) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(_errorMessage(error))));
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
   }
 
   @override
@@ -88,204 +116,219 @@ class _IssuesPageState extends State<IssuesPage> {
     Map<String, dynamic> item,
     List<String> statuses,
   ) async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: AppColors.scaffold,
-      builder: (c) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final value in statuses)
-              ListTile(
-                title: Text(value),
-                onTap: () => Navigator.pop(c, value),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (selected == null) return;
-    final response = unwrap(
-      await api.postMobile(
-        'update_issue_status',
-        attachToken: false,
-        body: {'token': token, 'name': item['name'], 'status': selected},
-      ),
-    );
-    if (!mounted) return;
-    if (response['error'] != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('${response['error']}')));
-      return;
-    }
-    Navigator.of(context).pop();
-    load();
-  }
-
-  Future<void> detail(Map<String, dynamic> item) async {
-    final r = unwrap(
-      await api.getMobile(
-        'get_issue',
-        attachToken: false,
-        query: {'token': token, 'name': '${item['name']}'},
-      ),
-    );
-    if (!mounted) return;
-    if (r['error'] != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('${r['error']}')));
-      return;
-    }
-    final issue = Map<String, dynamic>.from(r['issue'] as Map);
-    final issueType = issue['issue_type']?.toString().trim() ?? '';
-    final reply = TextEditingController();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(c).viewInsets.bottom + 20,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+    try {
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: AppColors.scaffold,
+        builder: (c) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
             children: [
-              Text(
-                '${issue['subject']}',
-                style: Theme.of(c).textTheme.titleLarge,
-              ),
-              Row(
-                children: [
-                  Expanded(child: Text('${issue['name']}')),
-                  TaskStatusChip(status: '${issue['status']}'),
-                  if (r['can_write'] == true)
-                    IconButton(
-                      tooltip: 'Changer le statut',
-                      icon: const Icon(Icons.sync_alt),
-                      onPressed: () => changeIssueStatus(
-                        item,
-                        (r['statuses'] as List? ??
-                                [
-                                  'Open',
-                                  'Replied',
-                                  'On Hold',
-                                  'Resolved',
-                                  'Closed',
-                                ])
-                            .cast<String>(),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if ((r['assignees'] as List? ?? []).isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final person in (r['assignees'] as List))
-                      Chip(
-                        avatar: const Icon(Icons.person, size: 16),
-                        label: Text('${person['full_name']}'),
-                      ),
-                  ],
-                ),
-              ],
-              if (issueType.isNotEmpty) ...[
-                Text(
-                  'Type de ticket : $issueType',
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              Text(plainText(issue['description'])),
-              const SizedBox(height: 12),
-              _IssuePhotos(
-                issueName: issue['name'].toString(),
-                photos: mapAttachmentPhotos(r['photos']),
-                photoMaxBytes: r['can_write'] == true
-                    ? int.tryParse(r['photo_max_bytes']?.toString() ?? '') ?? 0
-                    : 0,
-                photoBatchMaxBytes:
-                    int.tryParse(
-                      r['photo_batch_max_bytes']?.toString() ?? '',
-                    ) ??
-                    0,
-                photoMaxCount:
-                    int.tryParse(r['photo_max_count']?.toString() ?? '') ?? 1,
-              ),
-              IssueVoiceAttachments(
-                issueName: issue['name'].toString(),
-                recordingIds: (r['voice_ids'] as List? ?? const [])
-                    .cast<String>(),
-                canRemove: r['can_remove_voice'] == true,
-                maxBytes:
-                    int.tryParse(r['voice_max_bytes']?.toString() ?? '') ?? 0,
-                maxBatchBytes:
-                    int.tryParse(
-                      r['photo_batch_max_bytes']?.toString() ?? '',
-                    ) ??
-                    0,
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => createTaskFromIssue(issue),
-                icon: const Icon(Icons.add_task),
-                label: const Text('Créer une tâche depuis cette Issue'),
-              ),
-              const Divider(),
-              ...((r['communications'] as List? ?? []).map((x) {
-                final m = Map<String, dynamic>.from(x as Map);
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('${m['sender']}'),
-                  subtitle: Text(plainText(m['content'])),
-                );
-              })),
-              if (r['can_write'] == true)
-                TextField(
-                  controller: reply,
-                  minLines: 2,
-                  maxLines: 5,
-                  decoration: const InputDecoration(labelText: 'Répondre'),
-                ),
-              if (r['can_write'] == true)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton(
-                    onPressed: () async {
-                      final out = unwrap(
-                        await api.postMobile(
-                          'reply_to_issue',
-                          attachToken: false,
-                          body: {
-                            'token': token,
-                            'name': issue['name'],
-                            'content': reply.text,
-                          },
-                        ),
-                      );
-                      if (out['error'] == null && c.mounted) Navigator.pop(c);
-                    },
-                    child: const Text('Envoyer'),
-                  ),
+              for (final value in statuses)
+                ListTile(
+                  title: Text(value),
+                  onTap: () => Navigator.pop(c, value),
                 ),
             ],
           ),
         ),
-      ),
-    );
-    load();
+      );
+      if (selected == null) return;
+      final response = unwrap(
+        await api.postMobile(
+          'update_issue_status',
+          attachToken: false,
+          body: {'token': token, 'name': item['name'], 'status': selected},
+        ),
+      );
+      if (!mounted) return;
+      if (response['error'] != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('${response['error']}')));
+        return;
+      }
+      Navigator.of(context).pop();
+      load();
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  Future<void> detail(Map<String, dynamic> item) async {
+    try {
+      final r = unwrap(
+        await api.getMobile(
+          'get_issue',
+          attachToken: false,
+          query: {'token': token, 'name': '${item['name']}'},
+        ),
+      );
+      if (!mounted) return;
+      if (r['error'] != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('${r['error']}')));
+        return;
+      }
+      final issue = Map<String, dynamic>.from(r['issue'] as Map);
+      final issueType = issue['issue_type']?.toString().trim() ?? '';
+      final reply = TextEditingController();
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (c) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(c).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${issue['subject']}',
+                  style: Theme.of(c).textTheme.titleLarge,
+                ),
+                Row(
+                  children: [
+                    Expanded(child: Text('${issue['name']}')),
+                    TaskStatusChip(status: '${issue['status']}'),
+                    if (r['can_write'] == true)
+                      IconButton(
+                        tooltip: 'Changer le statut',
+                        icon: const Icon(Icons.sync_alt),
+                        onPressed: () => changeIssueStatus(
+                          item,
+                          (r['statuses'] as List? ??
+                                  [
+                                    'Open',
+                                    'Replied',
+                                    'On Hold',
+                                    'Resolved',
+                                    'Closed',
+                                  ])
+                              .cast<String>(),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if ((r['assignees'] as List? ?? []).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final person in (r['assignees'] as List))
+                        Chip(
+                          avatar: const Icon(Icons.person, size: 16),
+                          label: Text('${person['full_name']}'),
+                        ),
+                    ],
+                  ),
+                ],
+                if (issueType.isNotEmpty) ...[
+                  Text(
+                    'Type de ticket : $issueType',
+                    style: const TextStyle(
+                      color: AppColors.primaryDark,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text(plainText(issue['description'])),
+                const SizedBox(height: 12),
+                _IssuePhotos(
+                  issueName: issue['name'].toString(),
+                  photos: mapAttachmentPhotos(r['photos']),
+                  photoMaxBytes: r['can_write'] == true
+                      ? int.tryParse(r['photo_max_bytes']?.toString() ?? '') ??
+                            0
+                      : 0,
+                  photoBatchMaxBytes:
+                      int.tryParse(
+                        r['photo_batch_max_bytes']?.toString() ?? '',
+                      ) ??
+                      0,
+                  photoMaxCount:
+                      int.tryParse(r['photo_max_count']?.toString() ?? '') ?? 1,
+                ),
+                IssueVoiceAttachments(
+                  issueName: issue['name'].toString(),
+                  recordingIds: (r['voice_ids'] as List? ?? const [])
+                      .cast<String>(),
+                  canRemove: r['can_remove_voice'] == true,
+                  maxBytes:
+                      int.tryParse(r['voice_max_bytes']?.toString() ?? '') ?? 0,
+                  maxBatchBytes:
+                      int.tryParse(
+                        r['photo_batch_max_bytes']?.toString() ?? '',
+                      ) ??
+                      0,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () => createTaskFromIssue(issue),
+                  icon: const Icon(Icons.add_task),
+                  label: const Text('Créer une tâche depuis cette Issue'),
+                ),
+                const Divider(),
+                ...((r['communications'] as List? ?? []).map((x) {
+                  final m = Map<String, dynamic>.from(x as Map);
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${m['sender']}'),
+                    subtitle: Text(plainText(m['content'])),
+                  );
+                })),
+                if (r['can_write'] == true)
+                  TextField(
+                    controller: reply,
+                    minLines: 2,
+                    maxLines: 5,
+                    decoration: const InputDecoration(labelText: 'Répondre'),
+                  ),
+                if (r['can_write'] == true)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: () async {
+                        try {
+                          final out = unwrap(
+                            await api.postMobile(
+                              'reply_to_issue',
+                              attachToken: false,
+                              body: {
+                                'token': token,
+                                'name': issue['name'],
+                                'content': reply.text,
+                              },
+                            ),
+                          );
+                          if (out['error'] == null && c.mounted) {
+                            Navigator.pop(c);
+                          }
+                        } catch (error) {
+                          _showError(error);
+                        }
+                      },
+                      child: const Text('Envoyer'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      load();
+    } catch (error) {
+      _showError(error);
+    }
   }
 
   @override
@@ -295,15 +338,9 @@ class _IssuesPageState extends State<IssuesPage> {
     floatingActionButton: FutureBuilder<Map<String, dynamic>>(
       future: request,
       builder: (_, s) {
-        final m = s.data == null
-            ? null
-            : (() {
-                try {
-                  return unwrap(s.data!);
-                } catch (_) {
-                  return null;
-                }
-              })();
+        final m = s.connectionState == ConnectionState.done && !s.hasError
+            ? s.data
+            : null;
         return m?['can_create'] == true
             ? FloatingActionButton(
                 onPressed: create,
@@ -397,23 +434,42 @@ class _IssuesPageState extends State<IssuesPage> {
               }
               if (snap.hasError) {
                 return Center(
-                  child: TextButton(
-                    onPressed: load,
-                    child: const Text('Réessayer'),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.info_outline,
+                          color: AppColors.primaryDark,
+                          size: 32,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _errorMessage(snap.error!),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.ink),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: load,
+                          icon: const Icon(Icons.refresh),
+                          label: Text('erp_task_retry'.tr),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }
-              final m = unwrap(snap.data!);
-              if (m['error'] != null) {
-                return Center(child: Text('${m['error']}'));
-              }
+              final m = snap.data!;
               final rows = (m['issues'] as List? ?? []);
               if (rows.isEmpty) {
-                return const Center(child: Text('Aucune Issue accessible'));
+                return Center(child: Text('issues_empty'.tr));
               }
               return RefreshIndicator(
-                onRefresh: () async => load(),
+                onRefresh: load,
                 child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: rows.length,
                   itemBuilder: (_, i) {
                     final x = Map<String, dynamic>.from(rows[i] as Map);

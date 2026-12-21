@@ -296,6 +296,9 @@ class ApiClient {
     final ok =
         response.statusCode == 200 ||
         (allowCreated && response.statusCode == 201);
+    if (response.statusCode == 403) {
+      FrappeMessage.throwForError('Access denied');
+    }
     if (response.body.isEmpty) {
       if (!ok) {
         throw RepositoryException('Server error: ${response.statusCode}');
@@ -321,7 +324,7 @@ class ApiClient {
                   decodedMap['_server_messages'],
                 ) ??
                 decodedMap['message']?.toString();
-      throw RepositoryException(
+      FrappeMessage.throwForError(
         (fromFrappe != null && fromFrappe.trim().isNotEmpty)
             ? fromFrappe
             : 'Server error: ${response.statusCode}',
@@ -330,7 +333,7 @@ class ApiClient {
     if (decodedMap != null) {
       final fault = FrappeMessage.exceptionMessage(decodedMap);
       if (fault != null && fault.trim().isNotEmpty) {
-        throw RepositoryException(fault);
+        FrappeMessage.throwForError(fault);
       }
       return decodedMap;
     }

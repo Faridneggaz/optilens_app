@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../domain/entities/invoice_detail_response.dart';
 import '../../domain/usecases/usecases.dart';
+import '../../utils/error_feedback.dart';
 
 class InvoiceDetailController extends GetxController {
   InvoiceDetailController({InvoiceUseCases? invoices})
@@ -33,7 +34,8 @@ class InvoiceDetailController extends GetxController {
       final data        = await _invoices.getInvoiceDetails(_invoiceName);
       invoiceData.value = data;
     } catch (e) {
-      error.value = '${'invoice_load_error'.tr}: $e';
+      invoiceData.value = null;
+      error.value = ErrorFeedback.message(e, fallbackKey: 'invoice_load_error');
     } finally {
       isLoading.value = false;
     }

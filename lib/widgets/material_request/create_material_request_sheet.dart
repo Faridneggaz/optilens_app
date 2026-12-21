@@ -6,6 +6,7 @@ import '../../core/theme/app_colors.dart';
 import '../../presentation/controllers/material_request_controller.dart';
 import '../../presentation/controllers/user_dashboard_controller.dart';
 import '../../utils/mr_status_helper.dart';
+import '../../utils/error_feedback.dart';
 import '../stock/document_ui.dart';
 import 'mr_form_widgets.dart';
 import 'pick_mr_items_sheet.dart';
@@ -232,7 +233,9 @@ class CreateMaterialRequestSheetState
       widget.c.onRefresh();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _formError = e.toString());
+      setState(() {
+        _formError = ErrorFeedback.message(e, fallbackKey: 'error_occurred');
+      });
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -262,7 +265,9 @@ class CreateMaterialRequestSheetState
           backgroundColor: Colors.green.shade100, colorText: Colors.green);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _formError = e.toString());
+      setState(() {
+        _formError = ErrorFeedback.message(e, fallbackKey: 'error_occurred');
+      });
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -309,7 +314,9 @@ class CreateMaterialRequestSheetState
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _formError = e.toString());
+      setState(() {
+        _formError = ErrorFeedback.message(e, fallbackKey: 'error_occurred');
+      });
     } finally {
       if (mounted) setState(() => _isCreatingSe = false);
     }

@@ -493,6 +493,10 @@ const Map<String, String> frFR = {
   'erp_task_voice_too_large': 'Le vocal est trop volumineux. Enregistre un message plus court.',
   'erp_task_voice_batch_limit': 'Le vocal et les photos dépassent la taille totale autorisée.',
   'erp_task_photo_unavailable': 'Impossible d’afficher cette photo.',
+  'error_session_expired': 'Votre session a expiré. Veuillez vous reconnecter.',
+  'issues_access_denied': 'Vos droits ERPNext ne permettent pas cet accès aux tickets.',
+  'issues_load_failed': 'Impossible de charger les tickets. Réessayez.',
+  'issues_empty': 'Aucun ticket à afficher',
   'erp_task_retry': 'Réessayer',
 
   // Activity reports

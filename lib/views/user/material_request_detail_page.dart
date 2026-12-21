@@ -30,7 +30,28 @@ class MaterialRequestDetailPage extends StatelessWidget {
         if (mr == null) {
           return Scaffold(
             backgroundColor: AppColors.scaffoldTint,
-            body: Center(child: Text('failed_load_stock'.tr)),
+            body: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      c.errorMessage.value.isEmpty
+                          ? 'error_load_material_requests'.tr
+                          : c.errorMessage.value,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: c.fetchDetail,
+                      icon: const Icon(Icons.refresh),
+                      label: Text('erp_task_retry'.tr),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
         }
 

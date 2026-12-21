@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 
 import '../../core/services/session_service.dart';
 import '../../domain/entities/stock_summary.dart';
-import '../../domain/failures/failures.dart';
 import '../../domain/usecases/usecases.dart';
 import '../../utils/error_feedback.dart';
 
@@ -128,17 +127,7 @@ class StockSummaryController extends GetxController {
         _offset += response.items.length;
       }
     } catch (e) {
-      if (e is RepositoryException && e.message.isNotEmpty) {
-        Get.snackbar(
-          'error'.tr,
-          e.message,
-          snackPosition: SnackPosition.BOTTOM,
-          backgroundColor: Colors.red.shade100,
-          colorText: Colors.red.shade900,
-        );
-      } else {
-        ErrorFeedback.snackbar(e, fallbackKey: 'failed_load_stock_summary');
-      }
+      ErrorFeedback.snackbar(e, fallbackKey: 'failed_load_stock_summary');
     } finally {
       isLoading.value = false;
       isLoadingMore.value = false;

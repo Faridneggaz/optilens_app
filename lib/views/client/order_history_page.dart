@@ -164,6 +164,7 @@ class OrderHistoryPage extends StatelessWidget {
   void _showOrderDetails(
       dynamic order, String orderId, Color primaryTeal) {
     final c = Get.find<OrderController>();
+    final itemsRequest = c.getOrderItems(orderId);
 
     Get.bottomSheet(
       DraggableScrollableSheet(
@@ -242,7 +243,7 @@ class OrderHistoryPage extends StatelessWidget {
 
             Expanded(
               child: FutureBuilder(
-                future: c.getOrderItems(orderId),
+                future: itemsRequest,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState ==
                       ConnectionState.waiting) {

@@ -58,6 +58,41 @@ void main() {
       );
     });
 
+    test('HTTP 403 is recognized for JSON and attachment downloads', () async {
+      final client = ApiClient(
+        httpClient: MockClient((_) async => http.Response('Forbidden', 403)),
+      );
+      for (final read in <Future<Object?> Function()>[
+        () => client.getMobile('get_tasks'),
+        () => client.postMobileImage('get_task_photo', body: {}),
+        () => client.postMobileAudio('get_task_voice', body: {}),
+      ]) {
+        await expectLater(read(), throwsA(isA<AccessDeniedException>()));
+      }
+    });
+
+    test('Frappe permission and expired-session exceptions stay typed', () async {
+      for (final status in [200, 417]) {
+        for (final failure in {
+          'Access denied': isA<AccessDeniedException>(),
+          'Invalid session': isA<InvalidSessionException>(),
+        }.entries) {
+          final client = ApiClient(
+            httpClient: MockClient((_) async => http.Response(
+              jsonEncode({
+                'exception': 'frappe.exceptions.ValidationError: ${failure.key}',
+              }),
+              status,
+            )),
+          );
+          await expectLater(
+            client.getMobile('get_tasks'),
+            throwsA(failure.value),
+          );
+        }
+      }
+    });
+
     test('postErpResource fails when ERP_API_TOKEN is not configured', () async {
       final client = ApiClient(httpClient: MockClient((request) async {
         fail('should not call the network');

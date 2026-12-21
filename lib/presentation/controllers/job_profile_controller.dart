@@ -66,7 +66,8 @@ class JobProfileController extends GetxController {
       }
     } catch (e) {
       if (e is InvalidSessionException || e is AccessDeniedException) {
-        return;
+        employee.value = null;
+        profile.value = null;
       }
       errorMessage.value = ErrorFeedback.message(
         e,

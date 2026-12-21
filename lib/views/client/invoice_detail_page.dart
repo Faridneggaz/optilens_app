@@ -31,7 +31,23 @@ class InvoiceDetailPage extends StatelessWidget {
                     color: AppColors.primary));
           }
           if (c.error.value != null) {
-            return Center(child: Text(c.error.value!));
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(c.error.value!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: c.loadInvoiceDetails,
+                      icon: const Icon(Icons.refresh),
+                      label: Text('erp_task_retry'.tr),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
           final inv = c.invoiceData.value!;
           return SingleChildScrollView(

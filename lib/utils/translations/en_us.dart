@@ -479,6 +479,10 @@ const Map<String, String> enUS = {
   'erp_task_voice_too_large': 'The voice note is too large. Record a shorter message.',
   'erp_task_voice_batch_limit': 'The voice note and photos exceed the total upload limit.',
   'erp_task_photo_unavailable': 'Could not display this photo.',
+  'error_session_expired': 'Your session has expired. Please sign in again.',
+  'issues_access_denied': 'Your ERPNext permissions do not allow this ticket access.',
+  'issues_load_failed': 'Could not load tickets. Try again.',
+  'issues_empty': 'No tickets to display',
   'erp_task_retry': 'Retry',
 
   // Activity reports

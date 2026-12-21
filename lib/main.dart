@@ -6,6 +6,7 @@ import 'app/routes/app_pages.dart';
 import 'presentation/controllers/session_controller.dart';
 import 'presentation/controllers/language_controller.dart';
 import 'utils/translations/app_translations.dart';
+import 'utils/error_feedback.dart';
 import 'core/services/session_service.dart';
 import 'core/auth/auth_events.dart';
 import 'core/network/api_client.dart';
@@ -32,15 +33,7 @@ Future<void> main() async {
       Get.find<SessionController>().logout();
     }
   };
-  AuthEvents.onAccessDenied = () {
-    Get.snackbar(
-      'error'.tr,
-      'error_access_denied'.tr,
-      backgroundColor: Colors.orange,
-      colorText: Colors.white,
-      snackPosition: SnackPosition.BOTTOM,
-    );
-  };
+  AuthEvents.onAccessDenied = () => ErrorFeedback.errorKey('error_access_denied');
 
   runApp(const MyApp());
 }

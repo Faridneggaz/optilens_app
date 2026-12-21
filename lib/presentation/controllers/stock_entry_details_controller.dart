@@ -15,6 +15,7 @@ class StockEntryDetailsController extends GetxController {
 
   final data            = Rxn<StockEntryDetailsResponse>();
   final isLoading       = true.obs;
+  final errorMessage = ''.obs;
   final isSubmitting    = false.obs;
 
   final fromWarehouseValidated  = false.obs;
@@ -71,6 +72,7 @@ class StockEntryDetailsController extends GetxController {
 
   Future<void> fetchDetails() async {
     isLoading.value = true;
+    errorMessage.value = '';
     try {
       final response = await _stock.fetchDetails(
           name: _name, 
@@ -88,11 +90,9 @@ class StockEntryDetailsController extends GetxController {
         e,
         fallbackKey: 'failed_load_stock',
       );
-      if (e is RepositoryException && e.message.isNotEmpty) {
-        // Keep last good data if refresh fails; only clear on first load.
-        if (data.value == null) {
-          data.value = null;
-        }
+      errorMessage.value = ErrorFeedback.message(e, fallbackKey: 'failed_load_stock');
+      if (e is InvalidSessionException || e is AccessDeniedException) {
+        data.value = null;
       }
     } finally {
       isLoading.value = false;

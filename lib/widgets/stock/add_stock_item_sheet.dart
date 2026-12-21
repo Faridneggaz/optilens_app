@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../utils/error_feedback.dart';
 import '../material_request/mr_form_widgets.dart';
 
 class AddStockItemResult {
@@ -35,6 +36,7 @@ class _AddStockItemSheetState extends State<AddStockItemSheet> {
 
   List<Map<String, String>> _results = [];
   bool _searching = false;
+  String? _error;
   String? _selectedCode;
   String? _selectedName;
   Timer? _debounce;
@@ -51,24 +53,30 @@ class _AddStockItemSheetState extends State<AddStockItemSheet> {
 
   void _onSearchChanged(String raw) {
     _debounce?.cancel();
-    final q = raw.trim();
-    if (q.isEmpty) {
-      setState(() {
-        _results = [];
-        _searching = false;
-      });
-      return;
-    }
     final seq = ++_seq;
+    final q = raw.trim();
+    setState(() {
+      _error = null;
+      _results = [];
+      _searching = q.isNotEmpty;
+    });
+    if (q.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted) return;
-      setState(() => _searching = true);
-      final rows = await widget.searchItems(q);
-      if (!mounted || seq != _seq) return;
-      setState(() {
-        _results = rows;
-        _searching = false;
-      });
+      try {
+        final rows = await widget.searchItems(q);
+        if (!mounted || seq != _seq) return;
+        setState(() => _results = rows);
+      } catch (error) {
+        if (!mounted || seq != _seq) return;
+        setState(() {
+          _error = ErrorFeedback.message(error, fallbackKey: 'load_error');
+        });
+      } finally {
+        if (mounted && seq == _seq) {
+          setState(() => _searching = false);
+        }
+      }
     });
   }
 
@@ -161,6 +169,11 @@ class _AddStockItemSheetState extends State<AddStockItemSheet> {
                           isSearching: _searching,
                           onChanged: _onSearchChanged,
                         ),
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(_error!, style: const TextStyle(color: AppColors.danger)),
+                          ),
                         if (_results.isNotEmpty)
                           MrItemResultsBox(
                             results: _results,

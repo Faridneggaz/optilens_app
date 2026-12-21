@@ -4,6 +4,7 @@ import '../../domain/failures/failures.dart';
 import '../../domain/results/action_result.dart';
 import '../../domain/usecases/usecases.dart';
 import '../../core/services/session_service.dart';
+import '../../utils/error_feedback.dart';
 
 class MaterialRequestDetailController extends GetxController {
   MaterialRequestDetailController(
@@ -36,9 +37,12 @@ class MaterialRequestDetailController extends GetxController {
       mr.value =
           await _materialRequests.fetchDetail(token: _token, name: mrName);
     } catch (e) {
-      if (e is! InvalidSessionException && e is! AccessDeniedException) {
-        errorMessage.value = e.toString();
+      if (e is InvalidSessionException || e is AccessDeniedException) {
+        mr.value = null;
       }
+      errorMessage.value = ErrorFeedback.message(
+        e, fallbackKey: 'error_load_material_requests',
+      );
     } finally {
       isLoading.value = false;
     }

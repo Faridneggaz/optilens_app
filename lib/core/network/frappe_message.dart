@@ -30,7 +30,8 @@ class FrappeMessage {
 
   /// Readable Frappe traceback / `_server_messages` when the call failed.
   static String? exceptionMessage(Map map) {
-    final hasException = map['exception'] != null ||
+    final hasException =
+        map['exception'] != null ||
         (map['exc'] != null && '${map['exc']}'.trim().isNotEmpty) ||
         map['exc_type'] != null;
     if (!hasException) return null;
@@ -92,9 +93,9 @@ class FrappeMessage {
 
   static dynamic unwrapBody(String body) => unwrap(json.decode(body));
 
-  static void throwForError(String error) {
+  static void throwForError(String error, {void Function()? onInvalidSession}) {
     if (error == 'Invalid session') {
-      AuthEvents.notifyInvalidSession();
+      (onInvalidSession ?? AuthEvents.notifyInvalidSession)();
       throw const InvalidSessionException();
     }
     if (error == 'Access denied') {

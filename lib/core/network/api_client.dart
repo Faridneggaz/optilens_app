@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../domain/entities/attachment_photo.dart';
 import '../../domain/failures/failures.dart';
+import '../auth/auth_events.dart';
 import 'frappe_message.dart';
 import '../../utils/api_config.dart';
 
@@ -33,15 +34,41 @@ class ApiClient {
 
   String get _token => currentToken;
 
+  void Function() _sessionFailureHandler() {
+    final sid = currentToken;
+    final customerSession = customerSessionProvider?.call() ?? '';
+    return () {
+      // A response from before logout/reconnection cannot expire a new session.
+      if ((sid.isNotEmpty || customerSession.isNotEmpty) &&
+          currentToken == sid &&
+          (customerSessionProvider?.call() ?? '') == customerSession) {
+        AuthEvents.notifyInvalidSession();
+      }
+    };
+  }
+
   Map<String, String> get _customerHeaders => {
     'X-Mobile-Customer-Session': customerSessionProvider?.call() ?? '',
   };
 
-  Future<Map<String, dynamic>> getCustomerMethod(String method, {Map<String, String>? query}) =>
-      _send('GET', mobileUri(method, query: query), extraHeaders: _customerHeaders);
+  Future<Map<String, dynamic>> getCustomerMethod(
+    String method, {
+    Map<String, String>? query,
+  }) => _send(
+    'GET',
+    mobileUri(method, query: query),
+    extraHeaders: _customerHeaders,
+  );
 
-  Future<Map<String, dynamic>> postCustomerMethod(String method, {Map<String, dynamic>? body}) =>
-      _send('POST', mobileUri(method), body: body, extraHeaders: _customerHeaders);
+  Future<Map<String, dynamic>> postCustomerMethod(
+    String method, {
+    Map<String, dynamic>? body,
+  }) => _send(
+    'POST',
+    mobileUri(method),
+    body: body,
+    extraHeaders: _customerHeaders,
+  );
 
   /// Unwraps Frappe `{ message: ... }` and maps session / access errors.
   dynamic unwrap(Map<String, dynamic> decoded) => FrappeMessage.unwrap(decoded);
@@ -104,6 +131,7 @@ class ApiClient {
     required List<SelectedPhoto> photos,
     List<Uint8List> voiceRecordings = const [],
   }) async {
+    final onInvalidSession = _sessionFailureHandler();
     try {
       final request = http.MultipartRequest('POST', mobileUri(endpoint))
         ..headers['Accept'] = 'application/json'
@@ -137,7 +165,7 @@ class ApiClient {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 60));
-      return _decodeResponse(response);
+      return _decodeResponse(response, onInvalidSession: onInvalidSession);
     } on TimeoutException {
       throw const RepositoryException('Request timeout');
     } on RepositoryException {
@@ -170,6 +198,7 @@ class ApiClient {
     required Map<String, dynamic> body,
     required Set<String> mimeTypes,
   }) async {
+    final onInvalidSession = _sessionFailureHandler();
     final http.Response response;
     try {
       response = await _http
@@ -194,7 +223,7 @@ class ApiClient {
         response.bodyBytes.isNotEmpty) {
       return (bytes: response.bodyBytes, mimeType: mimeType);
     }
-    unwrap(_decodeResponse(response));
+    unwrap(_decodeResponse(response, onInvalidSession: onInvalidSession));
     throw RepositoryException(
       'Invalid ${mimeTypes.first.split('/').first} response',
     );
@@ -267,6 +296,7 @@ class ApiClient {
     Map<String, String>? extraHeaders,
     bool allowCreated = false,
   }) async {
+    final onInvalidSession = _sessionFailureHandler();
     try {
       final headers = {..._jsonHeaders, ...?extraHeaders};
       final response = verb == 'GET'
@@ -279,7 +309,11 @@ class ApiClient {
                 )
                 .timeout(timeout);
 
-      return _decodeResponse(response, allowCreated: allowCreated);
+      return _decodeResponse(
+        response,
+        allowCreated: allowCreated,
+        onInvalidSession: onInvalidSession,
+      );
     } on TimeoutException {
       throw const RepositoryException('Request timeout');
     } on RepositoryException {
@@ -291,6 +325,7 @@ class ApiClient {
 
   Map<String, dynamic> _decodeResponse(
     http.Response response, {
+    required void Function() onInvalidSession,
     bool allowCreated = false,
   }) {
     final ok =
@@ -316,6 +351,14 @@ class ApiClient {
     } catch (_) {
       decodedMap = null;
     }
+    final message = decodedMap?['message'];
+    final error = message is Map ? message['error'] : decodedMap?['error'];
+    if (error == 'Invalid session') {
+      FrappeMessage.throwForError(
+        'Invalid session',
+        onInvalidSession: onInvalidSession,
+      );
+    }
     if (!ok) {
       final fromFrappe = decodedMap == null
           ? null
@@ -328,12 +371,15 @@ class ApiClient {
         (fromFrappe != null && fromFrappe.trim().isNotEmpty)
             ? fromFrappe
             : 'Server error: ${response.statusCode}',
+        onInvalidSession: onInvalidSession,
       );
     }
     if (decodedMap != null) {
-      final fault = FrappeMessage.exceptionMessage(decodedMap);
+      final fault =
+          FrappeMessage.exceptionMessage(decodedMap) ??
+          (message is Map ? FrappeMessage.exceptionMessage(message) : null);
       if (fault != null && fault.trim().isNotEmpty) {
-        FrappeMessage.throwForError(fault);
+        FrappeMessage.throwForError(fault, onInvalidSession: onInvalidSession);
       }
       return decodedMap;
     }

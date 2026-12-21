@@ -42,8 +42,12 @@ class ErrorFeedback {
     return fallbackKey.tr;
   }
 
-  static void snackbar(Object error, {required String fallbackKey}) =>
-      _showMessage(() => message(error, fallbackKey: fallbackKey));
+  static void snackbar(Object error, {required String fallbackKey}) {
+    // Expiration is handled once by the session controller, on the login page.
+    // Parallel requests must not queue the same message on the old screen.
+    if (error is InvalidSessionException) return;
+    _showMessage(() => message(error, fallbackKey: fallbackKey));
+  }
 
   static void errorKey(String messageKey) => _showMessage(() => messageKey.tr);
 
@@ -62,7 +66,8 @@ class ErrorFeedback {
     }
 
     if (Get.context == null ||
-        WidgetsBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.schedulerPhase ==
+            SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) => show());
     } else {
       show();

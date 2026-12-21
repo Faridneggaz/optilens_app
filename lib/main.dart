@@ -25,15 +25,16 @@ Future<void> main() async {
     permanent: true,
   );
   RepositoryBinding.register();
-  Get.put(SessionController(), permanent: true);
-  Get.put(LanguageController(), permanent: true);
-
   AuthEvents.onInvalidSession = () {
     if (Get.isRegistered<SessionController>()) {
-      Get.find<SessionController>().logout();
+      Get.find<SessionController>().logout(sessionExpired: true);
     }
   };
-  AuthEvents.onAccessDenied = () => ErrorFeedback.errorKey('error_access_denied');
+  AuthEvents.onAccessDenied = () =>
+      ErrorFeedback.errorKey('error_access_denied');
+
+  Get.put(SessionController(), permanent: true);
+  Get.put(LanguageController(), permanent: true);
 
   runApp(const MyApp());
 }

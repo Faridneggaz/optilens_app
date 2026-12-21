@@ -27,6 +27,16 @@ class LoginController extends GetxController {
   final errorMessage = ''.obs;
 
   @override
+  void onInit() {
+    super.onInit();
+    final arguments = Get.arguments;
+    if (arguments is Map && arguments['sessionExpired'] == true) {
+      isUserLogin.value = arguments['userLogin'] == true;
+      errorMessage.value = 'error_session_expired'.tr;
+    }
+  }
+
+  @override
   void onClose() {
     clientCodeController.dispose();
     emailController.dispose();
@@ -58,7 +68,11 @@ class LoginController extends GetxController {
       final response = await _auth.loginCustomer(code);
 
       final sessionService = Get.find<SessionService>();
-      await sessionService.saveSession(code: code, role: 'client', token: response.sessionToken!);
+      await sessionService.saveSession(
+        code: code,
+        role: 'client',
+        token: response.sessionToken!,
+      );
       AuthEvents.resetGuards();
 
       final session = Get.find<SessionController>();
@@ -95,8 +109,6 @@ class LoginController extends GetxController {
       final code = response.user.email ?? email;
       final displayName = response.user.name?.trim() ?? '';
 
-      AuthEvents.resetGuards();
-
       final sessionService = Get.find<SessionService>();
       await sessionService.saveSession(
         code: code,
@@ -104,6 +116,7 @@ class LoginController extends GetxController {
         token: sid,
         displayName: displayName,
       );
+      AuthEvents.resetGuards();
 
       final session = Get.find<SessionController>();
       session.token.value = sid;

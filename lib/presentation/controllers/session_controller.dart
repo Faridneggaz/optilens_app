@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_zoom_drawer/flutter_zoom_drawer.dart';
 import 'package:get/get.dart';
 import '../../domain/entities/customer.dart';
 import '../../app/routes/app_routes.dart';
 import '../../core/services/session_service.dart';
+import '../../domain/failures/failures.dart';
 import '../../domain/usecases/usecases.dart';
+import '../../utils/error_feedback.dart';
 
 /// Global singleton that holds the current user/client session.
 /// Registered with Get.put() in main.dart so it is always available.
@@ -15,6 +18,8 @@ class SessionController extends GetxController {
   final userName = ''.obs;
   final isUser = false.obs;
   final isRestoring = false.obs;
+  final restoreError = ''.obs;
+  Future<void>? _logoutFuture;
 
   /// Shared ZoomDrawer controller so ZoomDrawerPage can be a StatelessWidget.
   final zoomDrawerCtrl = ZoomDrawerController();
@@ -42,10 +47,11 @@ class SessionController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _restoreSession();
+    restoreSession();
   }
 
-  Future<void> _restoreSession() async {
+  Future<void> restoreSession() async {
+    if (isRestoring.value) return;
     final service = Get.find<SessionService>();
     if (service.isSessionValid()) {
       isUser.value = service.userRole == 'user';
@@ -55,6 +61,7 @@ class SessionController extends GetxController {
         await loadUserNameIfMissing();
       } else {
         isRestoring.value = true;
+        restoreError.value = '';
         final restoringSession = service.customerSession;
         try {
           final response = await Get.find<AuthUseCases>().fetchCustomer(
@@ -63,8 +70,17 @@ class SessionController extends GetxController {
           if (service.customerSession == restoringSession) {
             customer.value = response.customer;
           }
-        } catch (_) {
-          if (service.customerSession == restoringSession) await logout();
+        } on InvalidSessionException {
+          if (service.customerSession == restoringSession) {
+            await logout(sessionExpired: true);
+          }
+        } catch (error) {
+          if (service.customerSession == restoringSession) {
+            restoreError.value = ErrorFeedback.message(
+              error,
+              fallbackKey: 'error_occurred',
+            );
+          }
         } finally {
           isRestoring.value = false;
         }
@@ -89,17 +105,32 @@ class SessionController extends GetxController {
     }
   }
 
-  Future<void> logout() async {
+  Future<void> logout({bool sessionExpired = false}) {
+    return _logoutFuture ??= _performLogout(
+      sessionExpired: sessionExpired,
+    ).whenComplete(() => _logoutFuture = null);
+  }
+
+  Future<void> _performLogout({required bool sessionExpired}) async {
     final sessionService = Get.find<SessionService>();
-    if (sessionService.customerSession.isNotEmpty) {
+    final wasUser = isUser.value;
+    if (!sessionExpired && sessionService.customerSession.isNotEmpty) {
       // Clear the local credentials even when the server is unreachable.
-      unawaited(Get.find<AuthUseCases>().logoutCustomer().catchError((Object _) {}));
+      unawaited(
+        Get.find<AuthUseCases>().logoutCustomer().catchError((Object _) {}),
+      );
     }
     await sessionService.clearSession();
     customer.value = null;
     token.value = '';
     userName.value = '';
     isUser.value = false;
-    Get.offAllNamed(AppRoutes.login);
+    restoreError.value = '';
+    // Restoration can fail before the first frame has installed the navigator.
+    await WidgetsBinding.instance.endOfFrame;
+    Get.offAllNamed(
+      AppRoutes.login,
+      arguments: {'sessionExpired': sessionExpired, 'userLogin': wasUser},
+    );
   }
 }

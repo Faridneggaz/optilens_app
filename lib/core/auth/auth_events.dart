@@ -12,9 +12,10 @@ class AuthEvents {
   }
 
   static void notifyInvalidSession() {
-    if (_loggingOut) return;
+    final handler = onInvalidSession;
+    if (_loggingOut || handler == null) return;
     _loggingOut = true;
-    onInvalidSession?.call();
+    handler();
   }
 
   static void notifyAccessDenied() {
